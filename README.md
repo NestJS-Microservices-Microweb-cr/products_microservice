@@ -2,107 +2,279 @@
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+<h1 align="center">Products Microservice</h1>
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
+<p align="center">
+  Microservicio de productos construido con NestJS, comunicación TCP y base de datos SQLite mediante Prisma ORM.
+  Forma parte de la arquitectura de microservicios del proyecto <strong>products-app</strong>.
 </p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
 
-## Description
+---
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## ¿Qué es esto?
 
-## Project setup
+Este servicio **NO expone una API HTTP**. Es un **microservicio TCP** que escucha mensajes enviados por un API Gateway u otro microservicio. Utiliza el patrón de mensajería de NestJS (`@MessagePattern`) para procesar operaciones CRUD sobre productos.
 
-```bash
-$ npm install
+### Stack tecnológico
+
+| Tecnología | Uso |
+|---|---|
+| NestJS | Framework principal |
+| TypeScript | Lenguaje |
+| `@nestjs/microservices` | Transporte TCP |
+| Prisma ORM | Acceso a base de datos |
+| SQLite | Base de datos local |
+| `class-validator` | Validación de payloads |
+| `joi` | Validación de variables de entorno |
+
+---
+
+## Estructura del proyecto
+
+```
+src/
+├── main.ts                  # Bootstrap: crea el microservicio TCP
+├── app.module.ts            # Módulo raíz
+├── prisma.service.ts        # Cliente Prisma inyectable
+├── config/
+│   └── envs.ts              # Validación y exportación de variables de entorno
+├── common/
+│   └── dto/
+│       └── pagination.dto.ts  # DTO reutilizable de paginación
+└── products/
+    ├── products.module.ts
+    ├── products.controller.ts  # Escucha los MessagePatterns TCP
+    ├── products.service.ts     # Lógica de negocio
+    └── dto/
+        ├── create-product.dto.ts
+        └── update-product.dto.ts
+
+prisma/
+├── schema.prisma            # Modelo de base de datos
+└── migrations/              # Historial de migraciones SQL
 ```
 
-## Compile and run the project
+---
 
-```bash
-# development
-$ npm run start
+## Modelo de datos
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```prisma
+model Product {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  price     Float
+  available Boolean  @default(true)   // false = eliminado (soft delete)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
 ```
 
-## Run tests
+> **Soft delete**: los productos nunca se eliminan físicamente de la base de datos. El campo `available` se establece en `false` cuando se "elimina" un producto.
 
-```bash
-# unit tests
-$ npm run test
+---
 
-# e2e tests
-$ npm run test:e2e
+## Variables de entorno
 
-# test coverage
-$ npm run test:cov
+Crea un archivo `.env` en la raíz del proyecto:
+
+```env
+PORT=3001
 ```
 
-## Deployment
+| Variable | Tipo | Requerida | Descripción |
+|---|---|---|---|
+| `PORT` | `number` | ✅ | Puerto TCP en el que escucha el microservicio |
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+> La validación de variables se hace con `joi` al arrancar. Si falta alguna, la app lanza un error inmediatamente.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+---
+
+## Instalación y ejecución
+
+### 1. Instalar dependencias
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm install
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### 2. Configurar la base de datos
 
-## Resources
+```bash
+# Ejecutar las migraciones de Prisma
+npx prisma migrate dev
 
-Check out a few resources that may come in handy when working with NestJS:
+# Si solo quieres regenerar el cliente de Prisma (sin migrar)
+npx prisma generate
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+### 3. Levantar el microservicio
 
-## Support
+```bash
+# Modo desarrollo (con hot reload)
+npm run start:dev
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+# Modo producción
+npm run start:prod
+```
 
-## Stay in touch
+Al iniciar correctamente verás en consola:
+```
+[Main] Products Microservice running on port: 3001
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+---
 
-## License
+## Message Patterns (API interna del microservicio)
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Este microservicio **no tiene rutas HTTP**. Se comunica mediante mensajes TCP. El cliente (API Gateway) envía un objeto con `cmd` y un `payload`.
+
+### `createProduct`
+
+Crea un nuevo producto.
+
+```typescript
+// Payload enviado al microservicio
+{ cmd: 'createProduct' }
+
+// Datos (payload)
+{
+  name: string,   // requerido, único
+  price: number   // requerido, >= 0, máximo 2 decimales
+}
+
+// Respuesta
+{
+  id: number,
+  name: string,
+  price: number,
+  available: boolean,
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+---
+
+### `findAllProducts`
+
+Retorna todos los productos con paginación.
+
+```typescript
+{ cmd: 'findAllProducts' }
+
+// Payload (todos opcionales)
+{
+  page?: number,   // default: 1
+  limit?: number   // default: 10
+}
+
+// Respuesta
+{
+  data: Product[],
+  meta: {
+    totalPages: number,
+    page: number,
+    lastPage: number
+  }
+}
+```
+
+> Lanza `BadRequestException` si `page` supera `lastPage`.
+
+---
+
+### `findOneProduct`
+
+Busca un producto por su ID.
+
+```typescript
+{ cmd: 'findOneProduct' }
+
+// Payload
+{ id: number }
+
+// Respuesta: Product | NotFoundException
+```
+
+---
+
+### `updateProduct`
+
+Actualiza los campos de un producto existente. Todos los campos son opcionales excepto `id`.
+
+```typescript
+{ cmd: 'updateProduct' }
+
+// Payload
+{
+  id: number,      // requerido
+  name?: string,
+  price?: number
+}
+
+// Respuesta: Product actualizado
+```
+
+---
+
+### `deleteProduct`
+
+Realiza un **soft delete**: establece `available = false` en lugar de eliminar el registro.
+
+```typescript
+{ cmd: 'deleteProduct' }
+
+// Payload
+{ id: number }
+
+// Respuesta
+"Product {name} is deleted."
+```
+
+---
+
+## Scripts disponibles
+
+```bash
+npm run start:dev     # Desarrollo con hot reload
+npm run start:prod    # Producción (requiere build previo)
+npm run build         # Compila el proyecto a /dist
+npm run lint          # Linter con ESLint
+npm run test          # Tests unitarios
+npm run test:cov      # Tests con cobertura
+```
+
+---
+
+## ¿Cómo conectar este microservicio?
+
+Desde un API Gateway u otro servicio NestJS, te conectas así:
+
+```typescript
+// En el módulo del cliente
+ClientsModule.register([
+  {
+    name: 'PRODUCTS_SERVICE',
+    transport: Transport.TCP,
+    options: {
+      host: 'localhost',
+      port: 3001,
+    },
+  },
+])
+
+// Para enviar un mensaje
+this.client.send({ cmd: 'findAllProducts' }, { page: 1, limit: 10 })
+```
+
+---
 
 <div align="center">
 
 Desarrollado con ❤️ por [Errold Núñez](https://www.linkedin.com/in/errold-n%C3%BA%C3%B1ez-s%C3%A1nchez) · Costa Rica 🇨🇷
 
 [![GitHub](https://img.shields.io/badge/GitHub-Errold146-181717?logo=github&style=flat-square)](https://github.com/Errold146)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-ErroldNúñezS-0A66C2?logo=linkedin&style=flat-square)](https://linkedin.com/in/errold-núñez-sánchez)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-ErroldNúñezS-0A66C2?logo=linkedin&style=flat-square)](https://linkedin.com/in/errold-n%C3%BA%C3%B1ez-s%C3%A1nchez)
 [![Email](https://img.shields.io/badge/Email-errold222@gmail.com-D14836?logo=gmail&style=flat-square)](mailto:errold222@gmail.com)
 [![WhatsApp](https://img.shields.io/badge/WhatsApp-+506_7802_7211-25D366?logo=whatsapp&logoColor=white&style=flat-square)](https://wa.me/50678027211)
 
